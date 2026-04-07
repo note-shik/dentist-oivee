@@ -46,6 +46,7 @@ function useInView(threshold = 0.12) {
 function useMouse() {
   const [pos, setPos] = useState({ x: 0.5, y: 0.5 });
   useEffect(() => {
+    if (window.matchMedia("(pointer: coarse)").matches) return;
     const handler = (e) => {
       setPos({ x: e.clientX / window.innerWidth, y: e.clientY / window.innerHeight });
     };
@@ -53,6 +54,18 @@ function useMouse() {
     return () => window.removeEventListener("mousemove", handler);
   }, []);
   return pos;
+}
+
+function useReducedMotion() {
+  const [reduced, setReduced] = useState(false);
+  useEffect(() => {
+    const media = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const onChange = () => setReduced(media.matches);
+    onChange();
+    media.addEventListener("change", onChange);
+    return () => media.removeEventListener("change", onChange);
+  }, []);
+  return reduced;
 }
 
 function useCountUp(end, duration = 2200, trigger = false) {
@@ -77,11 +90,14 @@ function useCountUp(end, duration = 2200, trigger = false) {
    ═══════════════════════════════════════════ */
 function Reveal({ children, delay = 0, y = 50, x = 0, className = "", style = {} }) {
   const [ref, vis] = useInView();
+  const reducedMotion = useReducedMotion();
   return (
     <div ref={ref} className={className} style={{
       opacity: vis ? 1 : 0,
-      transform: vis ? "translate3d(0,0,0)" : `translate3d(${x}px,${y}px,0)`,
-      transition: `opacity 0.9s cubic-bezier(0.22,1,0.36,1) ${delay}s, transform 0.9s cubic-bezier(0.22,1,0.36,1) ${delay}s`,
+      transform: vis || reducedMotion ? "translate3d(0,0,0)" : `translate3d(${x}px,${y}px,0)`,
+      transition: reducedMotion
+        ? "opacity 0.2s ease"
+        : `opacity 0.9s cubic-bezier(0.22,1,0.36,1) ${delay}s, transform 0.9s cubic-bezier(0.22,1,0.36,1) ${delay}s`,
       willChange: "opacity, transform",
       ...style,
     }}>
@@ -93,6 +109,7 @@ function Reveal({ children, delay = 0, y = 50, x = 0, className = "", style = {}
 /* Staggered word reveal for headlines */
 function WordReveal({ text, tag = "h2", delay = 0, style = {} }) {
   const [ref, vis] = useInView();
+  const reducedMotion = useReducedMotion();
   const words = text.split(" ");
   const Tag = tag;
   return (
@@ -104,8 +121,10 @@ function WordReveal({ text, tag = "h2", delay = 0, style = {} }) {
           <span style={{
             display: "inline-block",
             opacity: vis ? 1 : 0,
-            transform: vis ? "translateY(0)" : "translateY(110%)",
-            transition: `opacity 0.7s cubic-bezier(0.22,1,0.36,1) ${delay + i * 0.06}s, transform 0.7s cubic-bezier(0.22,1,0.36,1) ${delay + i * 0.06}s`,
+            transform: vis || reducedMotion ? "translateY(0)" : "translateY(110%)",
+            transition: reducedMotion
+              ? "opacity 0.2s ease"
+              : `opacity 0.7s cubic-bezier(0.22,1,0.36,1) ${delay + i * 0.06}s, transform 0.7s cubic-bezier(0.22,1,0.36,1) ${delay + i * 0.06}s`,
           }}>
             {word}
           </span>
@@ -139,6 +158,11 @@ function Navbar() {
     window.addEventListener("scroll", h, { passive: true });
     return () => window.removeEventListener("scroll", h);
   }, []);
+
+  useEffect(() => {
+    document.body.style.overflow = menuOpen ? "hidden" : "";
+    return () => { document.body.style.overflow = ""; };
+  }, [menuOpen]);
 
   const go = (id) => {
     setMenuOpen(false);
@@ -209,10 +233,10 @@ function Navbar() {
       </nav>
 
       {menuOpen && (
-        <div style={{
+        <div className="mobile-menu" style={{
           position: "fixed", inset: 0, zIndex: 950, background: T.cream,
           display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 36,
-          animation: "fadeIn 0.3s ease",
+          animation: "fadeIn 0.35s ease",
         }}>
           <button onClick={() => setMenuOpen(false)} style={{
             position: "absolute", top: 24, right: 28, background: "none",
@@ -223,7 +247,7 @@ function Navbar() {
             <a key={label} href={id} onClick={(e) => { e.preventDefault(); go(id); }}
               style={{
                 fontFamily: FONT.serif, fontSize: "2rem", color: T.espresso,
-                textDecoration: "none", fontStyle: "italic",
+                textDecoration: "none", fontStyle: "italic", animation: "menuRise 0.55s cubic-bezier(0.22,1,0.36,1)",
               }}>{label}</a>
           ))}
         </div>
@@ -231,6 +255,7 @@ function Navbar() {
 
       <style>{`
         @keyframes fadeIn { from{opacity:0} to{opacity:1} }
+        @keyframes menuRise { from{opacity:0;transform:translateY(20px)} to{opacity:1;transform:none} }
         @media(max-width:900px) { .nav-d{display:none!important} .nav-h{display:flex!important} }
       `}</style>
     </>
@@ -242,6 +267,7 @@ function Navbar() {
    ═══════════════════════════════════════════ */
 function Hero() {
   const mouse = useMouse();
+  const reducedMotion = useReducedMotion();
   const [loaded, setLoaded] = useState(false);
   useEffect(() => { const t = setTimeout(() => setLoaded(true), 100); return () => clearTimeout(t); }, []);
 
@@ -254,6 +280,17 @@ function Hero() {
       background: T.cream, display: "flex", alignItems: "flex-end",
       paddingBottom: "clamp(48px, 8vh, 96px)",
     }}>
+      <div className="hero-orb" style={{
+        position: "absolute",
+        width: "clamp(260px, 45vw, 620px)",
+        aspectRatio: "1/1",
+        borderRadius: "50%",
+        top: "-22%",
+        right: "-10%",
+        background: `radial-gradient(circle at 30% 30%, ${T.terracotta}30, ${T.cream}00 70%)`,
+        filter: "blur(6px)",
+        animation: reducedMotion ? "none" : "heroFloat 9s ease-in-out infinite",
+      }} />
       <div style={{
         position: "absolute", top: -40, right: 0, bottom: -40,
         width: "55%", overflow: "hidden",
@@ -280,7 +317,7 @@ function Hero() {
         }} />
       </div>
 
-      <div style={{
+      <div className="hero-content" style={{
         position: "relative", zIndex: 5,
         padding: "0 clamp(24px, 5vw, 80px)",
         maxWidth: 900, width: "100%",
@@ -388,7 +425,9 @@ function Hero() {
 
       <style>{`
         @keyframes pulse { 0%,100%{opacity:.3} 50%{opacity:1} }
-        @media(max-width:900px) { .hero-img-wrap { width:100%!important; opacity:0.35!important; } }
+        @keyframes heroFloat { 0%,100%{transform:translate3d(0,0,0)} 50%{transform:translate3d(-12px,14px,0)} }
+        @media(max-width:900px) { .hero-img-wrap { width:100%!important; opacity:0.35!important; } .hero-content {padding-top: 130px!important; } .hero-orb{opacity:.5} }
+        @media(max-width:620px) { .hero-content {padding-top: 110px!important} }
       `}</style>
     </section>
   );
@@ -1216,6 +1255,16 @@ export default function App() {
         ::selection { background: ${T.terracotta}30; color: ${T.espresso}; }
         a { cursor: pointer; }
         img { user-select: none; -webkit-user-drag: none; }
+        @media (max-width: 640px) {
+          html { font-size: 15px; }
+          section { scroll-margin-top: 72px; }
+        }
+        @media (hover: none) {
+          a, button, [role="button"] { -webkit-tap-highlight-color: transparent; }
+        }
+        @media (prefers-reduced-motion: reduce) {
+          *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+        }
       `}</style>
 
       <Grain />
